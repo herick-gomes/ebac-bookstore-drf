@@ -21,5 +21,6 @@ package-mode = false
 
 [dependency-groups]
 dev = [
-    "pytest (>=9.2.0,<10.0.0)"
+    "pytest (>=9.2.0,<10.0.0)",
+    "factory-boy (>=3.3.3,<4.0.0)"
 ]
