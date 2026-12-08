@@ -18,7 +18,8 @@ class CategoryViewSetTests(APITestCase):
     def test_listagem_e_detalhe(self):
         response = self.client.get(reverse("category-list"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
 
         response = self.client.get(
             reverse("category-detail", args=[self.category.pk])
@@ -72,7 +73,8 @@ class ProductViewSetTests(APITestCase):
     def test_listagem_e_detalhe(self):
         response = self.client.get(reverse("product-list"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
 
         response = self.client.get(
             reverse("product-detail", args=[self.product.pk])
@@ -141,7 +143,8 @@ class OrderViewSetTests(APITestCase):
     def test_listagem_e_detalhe(self):
         response = self.client.get(reverse("order-list"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
 
         response = self.client.get(
             reverse("order-detail", args=[self.order.pk])
@@ -199,3 +202,70 @@ class OrderViewSetTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("product_ids", response.data)
+
+
+class PaginationTests(APITestCase):
+
+    def test_categorias_divididas_em_paginas(self):
+        categorias = CategoryFactory.create_batch(12)
+        url = reverse("category-list")
+
+        primeira = self.client.get(url)
+        self.assertEqual(primeira.status_code, status.HTTP_200_OK)
+        self.assertEqual(primeira.data["count"], 12)
+        self.assertEqual(len(primeira.data["results"]), 10)
+        self.assertIsNone(primeira.data["previous"])
+        self.assertIn("page=2", primeira.data["next"])
+        self.assertEqual(
+            [item["id"] for item in primeira.data["results"]],
+            [categoria.pk for categoria in categorias[:10]],
+        )
+
+        segunda = self.client.get(url, {"page": 2})
+        self.assertEqual(segunda.status_code, status.HTTP_200_OK)
+        self.assertEqual(segunda.data["count"], 12)
+        self.assertEqual(len(segunda.data["results"]), 2)
+        self.assertIsNone(segunda.data["next"])
+        self.assertIsNotNone(segunda.data["previous"])
+        self.assertEqual(
+            [item["id"] for item in segunda.data["results"]],
+            [categoria.pk for categoria in categorias[10:]],
+        )
+
+    def test_produtos_divididos_em_paginas(self):
+        ProductFactory.create_batch(11)
+        url = reverse("product-list")
+
+        primeira = self.client.get(url)
+        segunda = self.client.get(url, {"page": 2})
+
+        self.assertEqual(primeira.status_code, status.HTTP_200_OK)
+        self.assertEqual(primeira.data["count"], 11)
+        self.assertEqual(len(primeira.data["results"]), 10)
+        self.assertEqual(segunda.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(segunda.data["results"]), 1)
+        self.assertNotEqual(
+            primeira.data["results"][0]["id"],
+            segunda.data["results"][0]["id"],
+        )
+
+    def test_pedidos_divididos_em_paginas(self):
+        usuario = UserFactory()
+        produto = ProductFactory()
+        OrderFactory.create_batch(11, user=usuario, products=[produto])
+        url = reverse("order-list")
+
+        primeira = self.client.get(url)
+        segunda = self.client.get(url, {"page": 2})
+
+        self.assertEqual(primeira.status_code, status.HTTP_200_OK)
+        self.assertEqual(primeira.data["count"], 11)
+        self.assertEqual(len(primeira.data["results"]), 10)
+        self.assertEqual(segunda.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(segunda.data["results"]), 1)
+        self.assertIsNone(segunda.data["next"])
+
+    def test_pagina_inexistente_retorna_404(self):
+        CategoryFactory()
+        resposta = self.client.get(reverse("category-list"), {"page": 99})
+        self.assertEqual(resposta.status_code, status.HTTP_404_NOT_FOUND)
